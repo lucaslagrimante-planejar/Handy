@@ -181,21 +181,16 @@ impl MeetingManager {
     /// Meeting shortcut: stop a running meeting, adopt a dictation in
     /// progress, or start a new one.
     pub fn toggle(&self) {
-        let result = if self.is_active() {
+        if self.is_active() {
             self.stop();
-            return;
         } else if self
             .app
             .state::<Arc<AudioRecordingManager>>()
             .is_recording()
         {
-            self.convert_dictation()
+            let _ = self.convert_dictation();
         } else {
-            self.start()
-        };
-        if let Err(e) = result {
-            error!("Failed to start meeting: {e:#}");
-            notify("Falha ao iniciar a reunião", &format!("{e:#}"));
+            let _ = self.start();
         }
     }
 
@@ -216,16 +211,19 @@ impl MeetingManager {
     }
 
     fn start_with(&self, lead_in: Vec<f32>) -> Result<PathBuf> {
+        let result = self.try_start_with(lead_in);
+        if let Err(e) = &result {
+            error!("Failed to start meeting: {e:#}");
+            notify("Falha ao iniciar a reunião", &format!("{e:#}"));
+        }
+        result
+    }
+
+    fn try_start_with(&self, lead_in: Vec<f32>) -> Result<PathBuf> {
         let mut active = self.active.lock().unwrap();
         if let Some(meeting) = active.as_ref() {
             return Ok(meeting.dir.clone());
         }
-
-        let name = chrono::Local::now().format("%Y-%m-%d_%H-%M-%S").to_string();
-        let dir = crate::portable::app_data_dir(&self.app)?
-            .join("meetings")
-            .join(&name);
-        std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
 
         let engine = self.meeting_engine()?;
         let dictation = self
@@ -234,20 +232,27 @@ impl MeetingManager {
             .inner()
             .clone();
 
+        let vad_model = self
+            .app
+            .path()
+            .resolve(
+                "resources/models/silero-vad-v6.2-F32.gguf",
+                tauri::path::BaseDirectory::Resource,
+            )
+            .context("resolving the VAD model")?;
+
+        let name = chrono::Local::now().format("%Y-%m-%d_%H-%M-%S").to_string();
+        let dir = crate::portable::app_data_dir(&self.app)?
+            .join("meetings")
+            .join(&name);
+        std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
+
         let stop = Arc::new(AtomicBool::new(false));
         let then = Arc::new(Mutex::new(StopAction::default()));
         let lead_in = Arc::new(lead_in);
         let lead_in_ms = samples_to_ms(lead_in.len());
         let meter = Arc::new(Meter::default());
         let (utterances_tx, utterances_rx) = mpsc::channel();
-        let vad_model = self
-            .app
-            .path()
-            .resolve(
-                "resources/models/silero_vad_v4.onnx",
-                tauri::path::BaseDirectory::Resource,
-            )
-            .context("resolving the VAD model")?;
 
         for channel in [Channel::Mic, Channel::System] {
             if let Err(e) = start_capture(CaptureJob {
@@ -262,6 +267,7 @@ impl MeetingManager {
             }) {
                 // Release the channel that did open.
                 stop.store(true, Ordering::Release);
+                let _ = std::fs::remove_dir(&dir);
                 return Err(e);
             }
         }
@@ -286,7 +292,10 @@ impl MeetingManager {
                 set_in_progress(&worker_dir, false);
                 meetings_changed(&app);
             })
-            .inspect_err(|_| set_in_progress(&dir, false))?;
+            .inspect_err(|_| {
+                set_in_progress(&dir, false);
+                let _ = std::fs::remove_dir(&dir);
+            })?;
 
         info!("Meeting started: {}", dir.display());
         if overlay_ext::is_overlay_enabled() {
