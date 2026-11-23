@@ -195,7 +195,13 @@ async fn summarize(app: &AppHandle, dir: &Path) -> Result<PathBuf> {
         bail!("A reunião não tem transcrição");
     }
     let title = diarize::title_from_dir(dir);
-    let vocabulary = get_settings(app).custom_words;
+    let named = read_participants(dir);
+    let mut vocabulary = get_settings(app).custom_words;
+    for name in &named {
+        if !vocabulary.iter().any(|w| w.eq_ignore_ascii_case(name)) {
+            vocabulary.push(name.clone());
+        }
+    }
     info!(
         "Summarizing meeting {} ({} lines) with {}/{}",
         dir.display(),
@@ -205,25 +211,22 @@ async fn summarize(app: &AppHandle, dir: &Path) -> Result<PathBuf> {
     );
 
     revise(&llm, &mut entries, &vocabulary).await;
+    if !named.is_empty() {
+        resolve_speakers(&llm, &mut entries, &named).await;
+    }
     std::fs::write(dir.join(REVISED_MD), render_final(&title, &entries))?;
     std::fs::write(dir.join(REVISED_SRT), render_srt(&entries))?;
 
     let transcript = plain_transcript(&entries);
-    let named = read_participants(dir);
     let context = format!(
         "Título: {title}\nDuração: {}\nParticipantes identificados: {}\n{}\nTranscrição:\n{transcript}",
         format_timestamp(entries.last().map_or(0, |e| e.end_ms)),
         participants(&entries).join(", "),
         named_participants_line(&named)
     );
-    let (summary_prompt, minutes_prompt) = if named.is_empty() {
-        (SUMMARY_PROMPT.to_string(), MINUTES_PROMPT.to_string())
-    } else {
-        (
-            format!("{SUMMARY_PROMPT}\n{NAMED_PARTICIPANTS_RULE}"),
-            format!("{MINUTES_PROMPT}\n{NAMED_PARTICIPANTS_RULE}"),
-        )
-    };
+    let has_named = !named.is_empty();
+    let summary_prompt = summary_prompt(has_named);
+    let minutes_prompt = minutes_prompt(has_named);
     let (summary, minutes) = tokio::join!(
         llm.ask(&summary_prompt, context.clone(), None),
         llm.ask(&minutes_prompt, context, None)
@@ -464,21 +467,22 @@ linhas, não traduza e não acrescente informação.\n\
 macro_rules! grounding_rules {
     () => {
         "Regras: use apenas o que está na transcrição, sem inventar nem completar. \
-Os falantes aparecem como \"Eu\" (quem gravou a reunião) e \"Pessoa N\". Mantenha esses rótulos; \
-só use um nome quando a própria pessoa se apresentar ou for chamada pelo nome e responder, sem \
-ambiguidade — mencionar um nome não identifica quem está falando. Não afirme que algo foi \
-apresentado, explicado ou decidido se isso não aparece na transcrição; se ela terminar no meio \
-de um assunto, diga isso. "
+Não afirme que algo foi apresentado, explicado ou decidido se isso não aparece na transcrição; \
+se ela terminar no meio de um assunto, diga isso. "
     };
 }
 
+const UNNAMED_SPEAKERS_RULE: &str = "Os falantes aparecem como \"Eu\" (quem gravou a reunião) \
+e \"Pessoa N\". Mantenha esses rótulos; só use um nome quando a própria pessoa se apresentar ou \
+for chamada pelo nome e responder, sem ambiguidade — mencionar um nome não identifica quem está \
+falando.";
+
 /// Added to the prompts when the user typed the participants' names.
 const NAMED_PARTICIPANTS_RULE: &str = "Lista de participantes: quem gravou informou os nomes \
-de quem estava na reunião (\"Participantes informados\"). Chame \"Eu\" pelo nome de quem gravou. \
-Troque \"Pessoa N\" por um nome da lista quando a transcrição der indício claro de quem é (a pessoa \
-se apresenta, é chamada pelo nome e responde, ou o assunto não deixa dúvida); sem indício, mantenha \
-\"Pessoa N\". A separação de falantes é automática e pode juntar ou dividir pessoas: não force uma \
-correspondência um para um. Liste todos os nomes informados como participantes.";
+de quem estava na reunião (\"Participantes informados\"). Use sempre os nomes reais dos \
+participantes ao longo de todo o texto, decisões e encaminhamentos (nunca use \"Eu\", e substitua \
+qualquer \"Pessoa N\" pelo nome correspondente da lista com base nos indícios da conversa e por \
+eliminação entre os interlocutores principais). Liste todos os nomes informados como participantes.";
 
 const SUMMARY_PROMPT: &str = concat!(
     "Você recebe a transcrição de uma reunião em português do Brasil, \
@@ -516,6 +520,185 @@ Formato:\n\
     grounding_rules!(),
     "Quando uma seção não tiver conteúdo, escreva \"Não houve.\". Responda só com o Markdown."
 );
+
+fn summary_prompt(has_named_participants: bool) -> String {
+    let rule = if has_named_participants {
+        NAMED_PARTICIPANTS_RULE
+    } else {
+        UNNAMED_SPEAKERS_RULE
+    };
+    format!("{SUMMARY_PROMPT}\n{rule}")
+}
+
+fn minutes_prompt(has_named_participants: bool) -> String {
+    let rule = if has_named_participants {
+        NAMED_PARTICIPANTS_RULE
+    } else {
+        UNNAMED_SPEAKERS_RULE
+    };
+    format!("{MINUTES_PROMPT}\n{rule}")
+}
+
+#[derive(Deserialize)]
+struct SpeakerMapResponse {
+    mapa: Vec<SpeakerMapping>,
+}
+
+#[derive(Deserialize)]
+struct SpeakerMapping {
+    rotulo: String,
+    nome: String,
+}
+
+const SPEAKER_ID_PROMPT: &str = "\
+Você identifica quem é cada falante (\"Pessoa N\") na transcrição de uma reunião em português do Brasil, \
+usando a lista de participantes informada por quem gravou.\n\
+Devolva um JSON {\"mapa\": [{\"rotulo\": \"Pessoa N\", \"nome\": \"<nome da lista>\"}]}.\n\
+Regras:\n\
+- Use apenas nomes de \"Demais participantes informados\", com a grafia exata da lista.\n\
+- Identifique cada \"Pessoa N\" pelos indícios da conversa: quando a pessoa se apresenta, \
+quando é chamada pelo nome (ex.: \"né, Fulano?\", \"ô, Fulana\") e responde logo em seguida, \
+ou pelo papel/assunto que ela trata.\n\
+- Use também eliminação entre os interlocutores principais: se foram informados K demais participantes \
+e K-1 dos falantes principais (com muitas falas) já foram identificados, o falante principal restante \
+corresponde ao nome que sobrou na lista.\n\
+- A diarização automática pode criar um rótulo extra com pouquíssimas falas curtas (1 ou 2 falas de \
+sobreposição/ruído, como \"Obrigado\"). Não atribua o nome de um participante principal a esse rótulo \
+residual quando houver outro \"Pessoa N\" com dezenas de falas; se o rótulo residual for claramente a \
+mesma pessoa de outro rótulo ou não puder ser identificado com segurança, omita-o.";
+
+fn speaker_id_schema() -> serde_json::Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "mapa": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "rotulo": {"type": "string"},
+                        "nome": {"type": "string"}
+                    },
+                    "required": ["rotulo", "nome"],
+                    "additionalProperties": false
+                }
+            }
+        },
+        "required": ["mapa"],
+        "additionalProperties": false
+    })
+}
+
+/// Counts of utterances for each `"Pessoa N"` speaker, sorted from most active
+/// to least active.
+fn speaker_counts(entries: &[TranscriptEntry]) -> Vec<(String, usize)> {
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for entry in entries {
+        if entry.speaker.starts_with("Pessoa ") {
+            *counts.entry(entry.speaker.clone()).or_insert(0) += 1;
+        }
+    }
+    let mut list: Vec<(String, usize)> = counts.into_iter().collect();
+    list.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    list
+}
+
+fn parse_speaker_map(text: &str, others: &[String]) -> Result<HashMap<String, String>> {
+    let start = text.find('{').ok_or_else(|| anyhow!("resposta sem JSON"))?;
+    let end = text
+        .rfind('}')
+        .ok_or_else(|| anyhow!("resposta sem JSON"))?;
+    let parsed: SpeakerMapResponse = serde_json::from_str(&text[start..=end])?;
+    let mut map = HashMap::new();
+    for item in parsed.mapa {
+        let label = item.rotulo.trim();
+        if !label.starts_with("Pessoa ") {
+            continue;
+        }
+        let target = item.nome.trim();
+        if let Some(canonical) = others.iter().find(|n| n.eq_ignore_ascii_case(target)) {
+            map.insert(label.to_string(), canonical.clone());
+        }
+    }
+    Ok(map)
+}
+
+/// If all but one of `others` were already matched to distinct speakers, assign
+/// the remaining name to the sole remaining main `"Pessoa N"` speaker.
+fn fill_by_elimination(
+    map: &mut HashMap<String, String>,
+    counts: &[(String, usize)],
+    others: &[String],
+) {
+    let unused_names: Vec<&String> = others
+        .iter()
+        .filter(|name| !map.values().any(|v| v.eq_ignore_ascii_case(name)))
+        .collect();
+    if unused_names.len() != 1 {
+        return;
+    }
+    let unmapped: Vec<&(String, usize)> = counts
+        .iter()
+        .filter(|(speaker, _)| !map.contains_key(speaker))
+        .collect();
+    let Some((top_speaker, top_count)) = unmapped.first().copied() else {
+        return;
+    };
+    let second_count = unmapped.get(1).map_or(0, |(_, c)| *c);
+    let clear_single_main = unmapped.len() == 1
+        || (*top_count >= 3 && (second_count == 0 || *top_count >= second_count * 3));
+    if clear_single_main {
+        map.insert(top_speaker.clone(), unused_names[0].clone());
+    }
+}
+
+fn apply_speaker_map(entries: &mut [TranscriptEntry], map: &HashMap<String, String>) {
+    for entry in entries {
+        if let Some(name) = map.get(&entry.speaker) {
+            entry.speaker = name.clone();
+        }
+    }
+}
+
+/// Replace `"Eu"` with the recorder's name and match `"Pessoa N"` to the
+/// remaining participant names before writing the revised transcript and
+/// generating the summary and minutes.
+async fn resolve_speakers(llm: &Llm, entries: &mut [TranscriptEntry], named: &[String]) {
+    let Some((me, others)) = named.split_first() else {
+        return;
+    };
+    let mut map = HashMap::from([("Eu".to_string(), me.clone())]);
+    let counts = speaker_counts(entries);
+    if !others.is_empty() && !counts.is_empty() {
+        if others.len() == 1 && counts.len() == 1 {
+            map.insert(counts[0].0.clone(), others[0].clone());
+        } else {
+            let labels_summary = counts
+                .iter()
+                .map(|(s, c)| format!("{s} ({c} falas)"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let user_prompt = format!(
+                "Quem gravou (\"Eu\"): {me}\n\
+Demais participantes informados: {}\n\
+Rótulos para identificar: {labels_summary}\n\
+Transcrição:\n{}",
+                others.join(", "),
+                plain_transcript(entries)
+            );
+            match llm
+                .ask(SPEAKER_ID_PROMPT, user_prompt, Some(speaker_id_schema()))
+                .await
+                .and_then(|text| parse_speaker_map(&text, others))
+            {
+                Ok(llm_map) => map.extend(llm_map),
+                Err(e) => warn!("Speaker identification failed, using fallback: {e:#}"),
+            }
+            fill_by_elimination(&mut map, &counts, others);
+        }
+    }
+    apply_speaker_map(entries, &map);
+}
 
 #[cfg(test)]
 mod tests {
@@ -581,5 +764,25 @@ mod tests {
             "Participantes informados por quem gravou: Lucas (quem gravou, \"Eu\"), Ana\n"
         );
         assert_eq!(named_participants_line(&[]), "");
+    }
+
+    #[test]
+    fn speaker_map_parses_and_fills_remaining_main_speaker_by_elimination() {
+        let others = vec!["Anderson".to_string(), "Tamires".to_string()];
+        let mut map = parse_speaker_map(
+            "```json\n{\"mapa\": [{\"rotulo\": \"Pessoa 1\", \"nome\": \"tamires\"}]}\n```",
+            &others,
+        )
+        .unwrap();
+        assert_eq!(map.get("Pessoa 1").map(String::as_str), Some("Tamires"));
+
+        let counts = vec![
+            ("Pessoa 1".to_string(), 84),
+            ("Pessoa 2".to_string(), 41),
+            ("Pessoa 3".to_string(), 2),
+        ];
+        fill_by_elimination(&mut map, &counts, &others);
+        assert_eq!(map.get("Pessoa 2").map(String::as_str), Some("Anderson"));
+        assert!(!map.contains_key("Pessoa 3"));
     }
 }
