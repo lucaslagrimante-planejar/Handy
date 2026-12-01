@@ -752,6 +752,12 @@ async learnCustomWords() : Promise<Result<LearnReport, string>> {
 async cancelLearnCustomWords() : Promise<void> {
     await TAURI_INVOKE("cancel_learn_custom_words");
 },
+/**
+ * Whether a run is going on, where it is, and how the last one ended.
+ */
+async getLearnCustomWordsStatus() : Promise<LearnStatus> {
+    return await TAURI_INVOKE("get_learn_custom_words_status");
+},
 async getLearnedVocabulary() : Promise<LearnedVocabulary> {
     return await TAURI_INVOKE("get_learned_vocabulary");
 },
@@ -912,21 +918,6 @@ async initializeEnigo() : Promise<Result<null, string>> {
 async initializeShortcuts() : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("initialize_shortcuts") };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-/**
- * Clears Handy's macOS grant for `permission` before asking for it. A grant is
- * tied to the app's code signature, so after an update the old entry stays in
- * System Settings without matching the new build: macOS neither honors it nor
- * asks again, and onboarding waits forever (#1618). Only called while the
- * permission reads as not granted, so there is no working grant to lose.
- */
-async resetMacosPermission(permission: MacPermission) : Promise<Result<null, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("reset_macos_permission", { permission }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1563,6 +1554,20 @@ export type LanguageStatus =
  * Auto can't work here; `language` is used instead.
  */
 { kind: "auto_unavailable"; language: string; reason: AutoUnavailableReason }
+/**
+ * How a run ended: its report, or why it failed.
+ */
+export type LearnOutcome = { report: LearnReport | null; error: string | null }
+export type LearnPhase = 
+/**
+ * Re-transcribing dictations with the reference model.
+ */
+"transcribing" | 
+/**
+ * Asking the AI what was misheard.
+ */
+"comparing"
+export type LearnProgress = { phase: LearnPhase; done: number; total: number }
 export type LearnReport = { 
 /**
  * Dictations read in this run.
@@ -1585,6 +1590,15 @@ suspects: Partial<{ [key in string]: string[] }>;
  * downloaded to compare them with.
  */
 without_reference: string[]; cancelled: boolean }
+export type LearnStatus = { running: boolean; 
+/**
+ * Where the running run is; `None` before its first step.
+ */
+progress: LearnProgress | null; 
+/**
+ * How the last run since the app started ended.
+ */
+last: LearnOutcome | null }
 export type LearnedVocabulary = { 
 /**
  * Learned words and suspects per model id.
@@ -1609,10 +1623,6 @@ heard_as?: string[];
  */
 last_seen?: number }
 export type LogLevel = "trace" | "debug" | "info" | "warn" | "error"
-/**
- * A macOS privacy permission Handy asks for during onboarding.
- */
-export type MacPermission = "accessibility" | "microphone"
 export type MeetingInfo = { 
 /**
  * Folder name, used as the meeting id.

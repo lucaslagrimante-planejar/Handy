@@ -2,7 +2,7 @@
 
 | Versão | Atualizado em |
 | ------ | ------------- |
-| 3      | 18/11/2026    |
+| 4      | 01/12/2026    |
 
 Procedimento para trazer atualizações do projeto original sem perder as garantias de licença e
 de distribuição do produto (ver [ADR 0001](../adr/0001-comercializacao-do-fork-handy.md)).
@@ -52,6 +52,8 @@ git remote -v
    - `src/bindings.ts` é gerado: fique com a versão do upstream e regenere (build de debug,
      `bun run tauri dev`), ou junte os dois blocos à mão, já que nada ali é escrito por gente.
    - Nos arquivos de ganchos, mantenha as linhas dos dois lados.
+   - Idioma novo do upstream (nova pasta em `src/i18n/locales/`): crie o `fork.json` dele copiando o
+     `en/fork.json`, senão `check:translations` acusa as chaves do fork faltando.
 6. Validar (`bun run lint`, `bun run format:check`, `bun run check:translations`, `cargo test`
    em `src-tauri`) e abrir PR para a branch principal do fork.
 

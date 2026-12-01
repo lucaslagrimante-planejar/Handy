@@ -65,7 +65,7 @@
     "advanced": {
       "learnedWords": {
         "title": "Learned Words",
-        "description": "Re-transcribes unread dictations from the history with a more accurate downloaded model and asks the post-processing AI which terms the current model got wrong. The words found apply only to that model, and the number next to each counts the dictations it got it wrong in: the most misheard come first and are the last to go when the list fills up. Click a word to fix its spelling. Only text goes to the AI, never audio.",
+        "description": "Re-transcribes the unread dictations in the history with a more accurate downloaded model and asks the post-processing AI which terms the model got wrong. Each model has its own list, with the words it got wrong in its dictations; the model in use comes first. The number next to each word counts the dictations it was misheard in: the most misheard come first and are the last to go when the list is full. Use the pencil to correct a word. Only text goes to the AI, never audio.",
         "auto": "Most accurate downloaded model",
         "learn": "Learn from history",
         "cancel": "Stop",
@@ -95,7 +95,8 @@
           "save": "Save",
           "dismiss": "Dismiss",
           "seen": "In {{count}} dictations"
-        }
+        },
+        "inUse": "(in use)"
       }
     }
   },

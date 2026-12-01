@@ -2,7 +2,7 @@
 
 | Versão | Atualizado em |
 | ------ | ------------- |
-| 4      | 18/11/2026    |
+| 5      | 01/12/2026    |
 
 Funcionalidade própria deste fork. Em **Avançado → Palavras Aprendidas**, o botão "Aprender com o
 histórico" lê os ditados ainda não lidos e descobre os termos que o modelo de ditado errou. Esses
@@ -57,8 +57,11 @@ contador em vez de ser descartada, então as mais erradas ficam evidentes:
   recentes.
 - **Limite:** continua 40 por modelo. Ao estourar, sai a mais fraca (menor contador, depois a mais
   antiga), não a mais antiga.
-- **Edição:** clicar na palavra abre a edição da grafia, que mantém o contador. Se a nova grafia já
-  existe, as duas se juntam e os contadores somam.
+- **Edição:** o lápis (ou um clique na palavra) abre a edição da grafia, que mantém o contador. Se a
+  nova grafia já existe, as duas se juntam e os contadores somam.
+- **Todos os modelos:** a tela mostra a lista de cada modelo que tem palavras ou suspeitos, o modelo
+  em uso primeiro e marcado. As palavras pertencem ao modelo que fez o ditado, que pode não ser o
+  selecionado agora; mostrar só o selecionado escondia o que o aprendizado acabara de gravar.
 
 Os termos de `unknown` viram **suspeitos**, na seção "A revisar" da tela, com contador e contexto. O
 usuário escreve a palavra certa (o suspeito vira palavra aprendida com o contador que tinha) ou
@@ -68,6 +71,14 @@ os mais fracos.
 
 O arquivo da primeira versão (lista simples de palavras por modelo) continua sendo lido: cada palavra
 entra com contador 1.
+
+## Execução em segundo plano
+
+A execução continua quando o usuário sai da tela. O estado fica no backend (`learn.rs`): o
+progresso da execução em andamento e o resultado da última (relatório ou erro), lidos por
+`get_learn_custom_words_status` ao abrir a tela. Os eventos `vocabulary-learning-progress` e
+`vocabulary-learning-finished` mantêm a tela em dia; o segundo é emitido já com a execução marcada
+como terminada. Assim, ao voltar para a aba, o andamento e o resumo da última execução reaparecem.
 
 ## Modelo de referência
 
@@ -95,5 +106,5 @@ vivo não são afetadas.
 | `src-tauri/src/vocabulary/learn.rs`                   | Orquestra o fluxo, o prompt, o filtro e a escolha da referência   |
 | `src-tauri/src/vocabulary/store.rs`                   | `learned_vocabulary.json`, contador, suspeitos, edição e limite   |
 | `src-tauri/src/commands/vocabulary.rs`                | Comandos Tauri (aprender, editar, remover, suspeitos, referência) |
-| `src/components/settings/vocabulary/LearnedWords.tsx` | Botão, progresso, seletor de referência e lista do modelo atual   |
+| `src/components/settings/vocabulary/LearnedWords.tsx` | Botão, progresso, seletor de referência e listas por modelo       |
 | `src-tauri/src/managers/history.rs`                   | Colunas `model_id`/`vocab_reviewed`, consultas de pendentes       |

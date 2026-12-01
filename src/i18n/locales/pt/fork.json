@@ -65,7 +65,7 @@
     "advanced": {
       "learnedWords": {
         "title": "Palavras Aprendidas",
-        "description": "Retranscreve os ditados ainda não lidos do histórico com um modelo baixado mais preciso e pede à IA de pós-processamento os termos que o modelo atual errou. As palavras encontradas valem só para esse modelo, e o número ao lado de cada uma conta em quantos ditados ele a errou: as mais erradas vêm primeiro e são as últimas a sair quando a lista enche. Clique numa palavra para corrigir a grafia. Só texto vai para a IA, nunca áudio.",
+        "description": "Retranscreve os ditados ainda não lidos do histórico com um modelo baixado mais preciso e pede à IA de pós-processamento os termos que o modelo errou. Cada modelo tem a sua lista, com as palavras que ele errou nos seus ditados; o modelo em uso aparece primeiro. O número ao lado de cada palavra conta em quantos ditados ele a errou: as mais erradas vêm primeiro e são as últimas a sair quando a lista enche. Use o lápis para corrigir uma palavra. Só texto vai para a IA, nunca áudio.",
         "auto": "Modelo baixado mais preciso",
         "learn": "Aprender com o histórico",
         "cancel": "Parar",
@@ -95,7 +95,8 @@
           "save": "Salvar",
           "dismiss": "Ignorar",
           "seen": "Em {{count}} ditados"
-        }
+        },
+        "inUse": "(em uso)"
       }
     }
   },

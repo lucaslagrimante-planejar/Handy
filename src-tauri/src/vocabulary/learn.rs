@@ -56,9 +56,15 @@ const MIN_WORD_CHARS: usize = 2;
 const MAX_WORD_CHARS: usize = 50;
 
 pub const PROGRESS_EVENT: &str = "vocabulary-learning-progress";
+/// Emitted with a [`LearnOutcome`] when a run ends, however it ends.
+pub const FINISHED_EVENT: &str = "vocabulary-learning-finished";
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static CANCELLED: AtomicBool = AtomicBool::new(false);
+/// Where the running run is, and how the last one ended: the settings page
+/// can be left and opened again while a run goes on, and must find both.
+static PROGRESS: Mutex<Option<LearnProgress>> = Mutex::new(None);
+static LAST_OUTCOME: Mutex<Option<LearnOutcome>> = Mutex::new(None);
 /// Engine running the reference model, kept like the meeting engine: an
 /// engine's idle watcher lives as long as the app, so it is created once.
 static REFERENCE_ENGINE: Mutex<Option<Arc<TranscriptionManager>>> = Mutex::new(None);
@@ -93,6 +99,22 @@ pub struct LearnReport {
     /// downloaded to compare them with.
     pub without_reference: Vec<String>,
     pub cancelled: bool,
+}
+
+/// How a run ended: its report, or why it failed.
+#[derive(Clone, Debug, Serialize, Type)]
+pub struct LearnOutcome {
+    pub report: Option<LearnReport>,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Type)]
+pub struct LearnStatus {
+    pub running: bool,
+    /// Where the running run is; `None` before its first step.
+    pub progress: Option<LearnProgress>,
+    /// How the last run since the app started ended.
+    pub last: Option<LearnOutcome>,
 }
 
 /// A dictation with its reference transcription.
@@ -134,6 +156,7 @@ impl RunningGuard {
             bail!("O aprendizado de palavras já está em andamento");
         }
         CANCELLED.store(false, Ordering::Release);
+        *PROGRESS.lock().unwrap() = None;
         Ok(Self)
     }
 }
@@ -141,6 +164,14 @@ impl RunningGuard {
 impl Drop for RunningGuard {
     fn drop(&mut self) {
         RUNNING.store(false, Ordering::Release);
+    }
+}
+
+pub fn status() -> LearnStatus {
+    LearnStatus {
+        running: RUNNING.load(Ordering::Acquire),
+        progress: PROGRESS.lock().unwrap().clone(),
+        last: LAST_OUTCOME.lock().unwrap().clone(),
     }
 }
 
@@ -153,19 +184,39 @@ fn cancelled() -> bool {
 }
 
 fn emit_progress(app: &AppHandle, phase: LearnPhase, done: usize, total: usize) {
-    let _ = app.emit(
-        PROGRESS_EVENT,
-        LearnProgress {
-            phase,
-            done: done as u32,
-            total: total as u32,
-        },
-    );
+    let progress = LearnProgress {
+        phase,
+        done: done as u32,
+        total: total as u32,
+    };
+    *PROGRESS.lock().unwrap() = Some(progress.clone());
+    let _ = app.emit(PROGRESS_EVENT, progress);
 }
 
 /// Read the unread dictations and learn the words their models got wrong.
+/// The outcome is also kept and emitted, for a page opened mid-run.
 pub async fn learn(app: AppHandle) -> Result<LearnReport> {
-    let _guard = RunningGuard::acquire()?;
+    let guard = RunningGuard::acquire()?;
+    let result = run(&app).await;
+    let outcome = match &result {
+        Ok(report) => LearnOutcome {
+            report: Some(report.clone()),
+            error: None,
+        },
+        Err(e) => LearnOutcome {
+            report: None,
+            error: Some(format!("{e:#}")),
+        },
+    };
+    *LAST_OUTCOME.lock().unwrap() = Some(outcome.clone());
+    // Not running any more by the time the page hears it ended.
+    drop(guard);
+    let _ = app.emit(FINISHED_EVENT, outcome);
+    result
+}
+
+async fn run(app: &AppHandle) -> Result<LearnReport> {
+    let app = app.clone();
     let llm = Llm::from_settings(&app)?;
     let hm = app.state::<Arc<HistoryManager>>().inner().clone();
     let models = app.state::<Arc<ModelManager>>().inner().clone();

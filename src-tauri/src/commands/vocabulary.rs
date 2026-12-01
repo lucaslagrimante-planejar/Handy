@@ -2,7 +2,7 @@
 
 use tauri::AppHandle;
 
-use crate::vocabulary::learn::{self, LearnReport};
+use crate::vocabulary::learn::{self, LearnReport, LearnStatus};
 use crate::vocabulary::store::{self, LearnedVocabulary};
 
 fn to_string(e: anyhow::Error) -> String {
@@ -14,6 +14,13 @@ fn to_string(e: anyhow::Error) -> String {
 #[specta::specta]
 pub async fn learn_custom_words(app: AppHandle) -> Result<LearnReport, String> {
     learn::learn(app).await.map_err(to_string)
+}
+
+/// Whether a run is going on, where it is, and how the last one ended.
+#[tauri::command]
+#[specta::specta]
+pub fn get_learn_custom_words_status() -> LearnStatus {
+    learn::status()
 }
 
 #[tauri::command]
