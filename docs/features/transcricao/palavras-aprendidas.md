@@ -2,7 +2,7 @@
 
 | Versão | Atualizado em |
 | ------ | ------------- |
-| 5      | 01/12/2026    |
+| 6      | 01/12/2026    |
 
 Funcionalidade própria deste fork. Em **Avançado → Palavras Aprendidas**, o botão "Aprender com o
 histórico" lê os ditados ainda não lidos e descobre os termos que o modelo de ditado errou. Esses
@@ -11,9 +11,10 @@ diferentes. O envio de texto ao provedor segue o
 [ADR 0002](../../adr/0002-processamento-local-e-provedor-escolhido-pelo-usuario.md): vai só texto,
 nunca áudio, e para o provedor de pós-processamento que o usuário configurou.
 
-**Só ditado, nunca reunião**, nos dois sentidos:
+**Nunca reunião**, nos dois sentidos (o uso das palavras é só no ditado):
 
-- **Leitura:** lê só o histórico de ditados (`transcription_history`). O modo reunião nunca grava
+- **Leitura:** lê o histórico (`transcription_history`): os ditados e os áudios gravados que o usuário
+  transcreveu por arquivo, com o modelo que os transcreveu. O modo reunião nunca grava
   ali; os áudios e transcrições de reunião ficam em `meetings/`, que esta funcionalidade não lê.
   Um ditado convertido em reunião também não entra, porque a conversão cancela o ditado antes de
   ele ir para o histórico.

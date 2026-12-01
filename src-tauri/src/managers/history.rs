@@ -364,7 +364,6 @@ impl HistoryManager {
             "SELECT id, file_name, model_id, transcription_text, post_processed_text
              FROM transcription_history
              WHERE vocab_reviewed IS NULL
-               AND source_name IS NULL
                AND TRIM(transcription_text) != ''
              ORDER BY timestamp DESC, id DESC
              LIMIT ?1",
@@ -896,13 +895,17 @@ mod tests {
             .iter()
             .map(|s| s.transcription_text.as_str())
             .collect();
-        assert_eq!(texts, ["newer", "older"]);
-        assert_eq!(pending[0].model_id.as_deref(), Some("model-a"));
-        assert_eq!(pending[0].post_processed_text.as_deref(), Some("Newer."));
-        assert_eq!(pending[1].model_id, None);
+        // Audio files (recorded messages) are read like dictations.
+        assert_eq!(texts, ["from a file", "newer", "older"]);
+        assert_eq!(pending[1].model_id.as_deref(), Some("model-a"));
+        assert_eq!(pending[1].post_processed_text.as_deref(), Some("Newer."));
+        assert_eq!(pending[2].model_id, None);
 
-        HistoryManager::mark_vocabulary_reviewed_with_conn(&mut conn, &[pending[0].id])
-            .expect("mark reviewed");
+        HistoryManager::mark_vocabulary_reviewed_with_conn(
+            &mut conn,
+            &[pending[0].id, pending[1].id],
+        )
+        .expect("mark reviewed");
         let pending =
             HistoryManager::entries_pending_vocabulary_with_conn(&conn, 10).expect("read pending");
         assert_eq!(pending.len(), 1);

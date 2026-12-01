@@ -13,9 +13,9 @@
 //! no text corrects (an internal product name neither model knows). Those
 //! wait as suspects, with their count, for the user to name or dismiss.
 //!
-//! Dictation only, both ways: it reads only the dictation history
-//! (`transcription_history`, which meetings never write; their audio lives
-//! in `meetings/`), and the words it learns are used only in dictation,
+//! Never meetings, both ways: it reads only `transcription_history`
+//! (dictations and recorded audio files; meetings never write there, their
+//! audio lives in `meetings/`), and the words it learns are used only in dictation,
 //! never in a meeting, even when one falls back to the dictation engine
 //! (see [`super::store::without_learned_words`]).
 
