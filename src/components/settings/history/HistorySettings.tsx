@@ -137,6 +137,17 @@ export const HistorySettings: React.FC = () => {
   const sentinelRef = useRef<HTMLDivElement>(null);
   const entriesRef = useRef<HistoryEntry[]>([]);
   const loadingRef = useRef(false);
+  const [latestMeeting, setLatestMeeting] = useState<number | null>(null);
+
+  // Whichever section holds the most recent record goes first; on a tie (or
+  // when there are no meetings) the meetings stay on top.
+  const latestRecording = entries.reduce<number | null>(
+    (max, e) => (max === null || e.timestamp > max ? e.timestamp : max),
+    null,
+  );
+  const recordingsFirst =
+    latestRecording !== null &&
+    (latestMeeting === null || latestRecording > latestMeeting);
 
   // Keep ref in sync for use in IntersectionObserver callback
   useEffect(() => {
@@ -349,10 +360,14 @@ export const HistorySettings: React.FC = () => {
   }
 
   return (
-    <div className="max-w-3xl w-full mx-auto space-y-6">
-      <MeetingHistory />
+    <div className="max-w-3xl w-full mx-auto flex flex-col gap-6">
+      <MeetingHistory
+        style={{ order: recordingsFirst ? 2 : 1 }}
+        onLatestChange={setLatestMeeting}
+      />
       <CollapsibleSection
         id="recordings"
+        style={{ order: recordingsFirst ? 1 : 2 }}
         title={t("settings.history.title")}
         actions={
           <div className="flex items-center gap-2">

@@ -96,7 +96,10 @@ const Step: React.FC<{ done: boolean; busy?: boolean; label: string }> = ({
   </span>
 );
 
-export const MeetingHistory: React.FC = () => {
+export const MeetingHistory: React.FC<{
+  style?: React.CSSProperties;
+  onLatestChange?: (timestamp: number | null) => void;
+}> = ({ style, onLatestChange }) => {
   const { t } = useTranslation();
   const [meetings, setMeetings] = useState<MeetingInfo[]>([]);
   const [provider, setProvider] = useState<AiProviderInfo | null>(null);
@@ -125,6 +128,15 @@ export const MeetingHistory: React.FC = () => {
     };
   }, [refresh]);
 
+  // Lets the page put the section with the most recent record first.
+  const latest = meetings.reduce<number | null>(
+    (max, m) => (max === null || m.timestamp > max ? m.timestamp : max),
+    null,
+  );
+  useEffect(() => {
+    onLatestChange?.(latest);
+  }, [latest, onLatestChange]);
+
   if (meetings.length === 0) return null;
 
   return (
@@ -132,6 +144,7 @@ export const MeetingHistory: React.FC = () => {
       id="meetings"
       title={t("settings.history.meetings.title")}
       count={meetings.length}
+      style={style}
       actions={
         <Button
           onClick={() => commands.openMeetingsFolder()}
