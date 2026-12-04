@@ -14,7 +14,6 @@ import {
   Users,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
 import {
   commands,
   type AiProviderInfo,
@@ -166,6 +165,7 @@ const MeetingEntry: React.FC<{
 }> = ({ meeting, provider, onChanged }) => {
   const { t, i18n } = useTranslation();
   const [copied, setCopied] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const { name, state, files } = meeting;
   const has = (file: string) => files.includes(file);
   const transcribed = ["transcribed", "summarizing", "summarized"].includes(
@@ -178,11 +178,12 @@ const MeetingEntry: React.FC<{
     provider !== null && provider.model.trim() !== "" && provider.has_key;
 
   const run = async (action: () => Promise<unknown>, errorKey: string) => {
+    setActionError(null);
     try {
       await action();
     } catch (error) {
       console.error(error);
-      toast.error(t(errorKey, { error: String(error) }));
+      setActionError(t(errorKey, { error: String(error) }));
     } finally {
       onChanged();
     }
@@ -331,6 +332,10 @@ const MeetingEntry: React.FC<{
             />
           ))}
       </div>
+
+      {actionError && (
+        <p className="text-xs text-red-400 break-words">{actionError}</p>
+      )}
 
       {meeting.preview && (
         <p className="italic text-sm text-text/80 whitespace-pre-wrap break-words line-clamp-4 select-text cursor-text">
