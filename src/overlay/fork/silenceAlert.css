@@ -1,0 +1,30 @@
+/* No-audio warning: the waveform slot becomes a label, the timer steps aside
+   and the resting pill widens (up to the 256px window) to fit it. Keyed on the
+   label itself (:has) so the upstream overlay needs no extra class. */
+.scard.compact:has(.ssilent-label),
+.scard:has(.ssilent-label):not(.open):not(.working) {
+  width: 250px;
+}
+.sbase:has(.ssilent-label) .stimer {
+  display: none;
+}
+.ssilent-label {
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 150px;
+  padding-right: 8px;
+  color: #f5a524;
+  animation: ssilent-pulse 1.6s ease-in-out infinite;
+}
+@keyframes ssilent-pulse {
+  0%,
+  100% {
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 1;
+  }
+}

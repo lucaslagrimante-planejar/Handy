@@ -2,7 +2,7 @@
 
 | Versão | Atualizado em |
 | ------ | ------------- |
-| 4      | 01/12/2026    |
+| 5      | 04/12/2026    |
 
 Procedimento para trazer atualizações do projeto original sem perder as garantias de licença e
 de distribuição do produto (ver [ADR 0001](../adr/0001-comercializacao-do-fork-handy.md)).
@@ -71,6 +71,7 @@ do upstream.
 | Overlay (janela)    | `src-tauri/src/meeting/overlay_ext.rs`                                                                     | `src-tauri/src/overlay.rs`: tamanho dos estados, estado atual, `on_hidden`, `pub(crate)` em dois `static`                                                                                                                                                 |
 | Bandeja             | `src-tauri/src/meeting/tray_ext.rs`                                                                        | `src-tauri/src/tray.rs` (campo `meetings` e submenu), `src-tauri/src/lib.rs` (evento do menu)                                                                                                                                                             |
 | Comandos            | `src-tauri/src/commands/meeting.rs`                                                                        | `src-tauri/src/lib.rs` (registro na lista de comandos)                                                                                                                                                                                                    |
+| Aviso de silêncio   | `src/overlay/fork/` (`useSilenceAlert.tsx`, `silenceAlert.css`)                                            | `src/overlay/RecordingOverlay.tsx`: import, chamada de `useSilenceAlert` e troca do `waveform` por `<SilenceLabel/>`                                                                                                                                      |
 | Palavras aprendidas | `src-tauri/src/vocabulary/`, `src-tauri/src/commands/vocabulary.rs`, `src/components/settings/vocabulary/` | `lib.rs` (`mod` e comandos), `managers/transcription.rs` (`RunSetup.custom_words`), `managers/history.rs` (colunas `model_id`/`vocab_reviewed` e consultas), `actions.rs` e `transcription_jobs.rs` (gravam o modelo), `AdvancedSettings.tsx` (uma linha) |
 
 Os `translation.json` precisam continuar idênticos aos do upstream: texto novo do fork vai no
@@ -78,4 +79,4 @@ Os `translation.json` precisam continuar idênticos aos do upstream: texto novo 
 
 Ainda há desvios diretos, menos sujeitos a conflito: `managers/transcription.rs` (instância de
 fundo da reunião e `emit_model_state`), `managers/audio.rs`, `actions.rs`, `settings.rs`,
-`shortcut/handler.rs`, `HistorySettings.tsx` e `Cargo.toml`.
+`shortcut/handler.rs`, `HistorySettings.tsx` (seção mais recente primeiro, com `MeetingHistory.tsx` e `CollapsibleSection.tsx`) e `Cargo.toml`.

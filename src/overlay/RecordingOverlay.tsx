@@ -20,6 +20,7 @@ import {
   type MeetingOverlayState,
 } from "./meeting/useMeetingOverlay";
 import { useOverlayHitRegion } from "./meeting/useOverlayHitRegion";
+import { SilenceLabel, useSilenceAlert } from "./fork/useSilenceAlert";
 
 type OverlayState =
   | "recording"
@@ -300,8 +301,17 @@ const RecordingOverlay: React.FC = () => {
     ? t("overlay.loadingModel")
     : t("overlay.transcribing");
 
+  // Fork: warn when no audio arrives while capturing (./fork/useSilenceAlert).
+  const silent = useSilenceAlert(
+    isVisible &&
+      captureReady &&
+      ["recording", "streaming", "meeting", "stopmenu"].includes(state),
+  );
+
   // ---- Shared building blocks (one visual language for every overlay form) ----
-  const waveform = (
+  const waveform = silent ? (
+    <SilenceLabel />
+  ) : (
     <div className={`swave ${captureReady ? "ready" : "arming"}`}>
       {levels.map((v, i) => (
         <i

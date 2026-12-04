@@ -101,6 +101,8 @@
     }
   },
   "overlay": {
+    "noAudio": "Sem áudio… você está aí?",
+    "noAudioFull": "Nenhum áudio foi captado há bastante tempo. Você está aí?",
     "meeting": {
       "start": "Trocar para reunião",
       "stop": "Encerrar reunião",

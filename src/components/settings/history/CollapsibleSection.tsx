@@ -22,8 +22,9 @@ export const CollapsibleSection: React.FC<{
   count?: number;
   defaultOpen?: boolean;
   actions?: React.ReactNode;
+  style?: React.CSSProperties;
   children: React.ReactNode;
-}> = ({ id, title, count, defaultOpen = true, actions, children }) => {
+}> = ({ id, title, count, defaultOpen = true, actions, style, children }) => {
   const [open, setOpen] = useState(() => readOpen(id, defaultOpen));
 
   const toggle = () => {
@@ -38,7 +39,7 @@ export const CollapsibleSection: React.FC<{
   };
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" style={style}>
       <div className="px-4 flex items-center justify-between gap-2">
         <button
           type="button"

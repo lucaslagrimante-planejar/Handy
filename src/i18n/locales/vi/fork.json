@@ -101,6 +101,8 @@
     }
   },
   "overlay": {
+    "noAudio": "No audio… still there?",
+    "noAudioFull": "No audio has been picked up for a while. Are you still there?",
     "meeting": {
       "start": "Switch to meeting",
       "stop": "End meeting",
